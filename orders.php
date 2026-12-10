@@ -89,6 +89,12 @@ if ($action) {
         $page    = max(1, intval($_GET['page'] ?? 1));
         $limit   = 25;
         $offset  = ($page - 1) * $limit;
+        // Export: semua baris sesuai filter/pencarian aktif (tanpa paginasi, maks 5000)
+        $isExport = !empty($_GET['export']);
+        if ($isExport) {
+            if (!hasPermission('laporan.export')) { http_response_code(403); echo json_encode(['error'=>'Tidak punya izin export']); exit; }
+            $limit = 5000; $offset = 0;
+        }
 
         $where = ['t.tenant_id = ?', 't.outlet_id = ?']; $params = [$tid, $oid];
         if ($q) {
@@ -1464,6 +1470,9 @@ textarea{resize:vertical;min-height:64px}
       <div style="display:flex;gap:8px;align-items:center;width:100%;margin-top:6px">
         <button class="btn btn-outline btn-sm" onclick="resetFilter()" title="Reset filter">✕ Reset</button>
         <button class="btn btn-teal-sm" onclick="loadOrders(1)" title="Muat ulang">↻</button>
+        <?php if (hasPermission('laporan.export')): ?>
+        <button class="btn btn-outline btn-sm" id="btnExportOrders" onclick="exportOrders()" title="Export hasil filter/pencarian ke CSV">📥 Export</button>
+        <?php endif; ?>
         <?php if (hasPermission('pos.view')): ?>
         <a href="/pos" class="btn btn-teal-sm" style="margin-left:auto">+ Order Baru</a>
         <?php endif; ?>
@@ -1966,6 +1975,26 @@ function setSort(col) {
   loadOrders(1);
 }
 
+async function exportOrders() {
+  const btn = document.getElementById('btnExportOrders');
+  const g = id => document.getElementById(id)?.value || '';
+  const qs = new URLSearchParams({action:'list', export:'1', q:g('searchInput'), status:g('filterStatus'), bayar:g('filterBayar'),
+    dari:g('filterDari'), sampai:g('filterSampai'), sumber:g('filterSumber'), sort:ordersSort, dir:ordersSortDir});
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ Menyiapkan…'; }
+  try {
+    const r = await fetch('orders.php?' + qs.toString());
+    const d = await r.json();
+    if (d.error) { lmAlert(d.error); return; }
+    if (!d.data?.length) { lmAlert('Tidak ada order untuk di-export dengan filter ini.'); return; }
+    const rows = [['No Order','Tanggal','Pelanggan','Telepon','Layanan','Status Proses','Status Bayar','Metode Bayar','Total','Terbayar','Sisa','Estimasi Selesai','Catatan']];
+    d.data.forEach(o => rows.push([o.no_order, o.tanggal, o.nama_pelanggan, o.telepon||'', o.layanan_list||'', o.status_proses, o.status_bayar,
+      o.metode_bayar||'', o.total, o.dp||0, o.sisa_bayar||0, o.estimasi_selesai||'', (o.catatan||'').replace(/\r?\n/g,' ')]));
+    const csv = rows.map(x => x.map(c => '"' + String(c ?? '').replace(/"/g,'""') + '"').join(',')).join('\n');
+    window.lmSaveFile('order_' + new Date().toISOString().slice(0,10) + '.csv', '\ufeff' + csv, 'text/csv');
+    if (d.total > d.data.length) lmAlert('Export dibatasi ' + d.data.length + ' dari ' + d.total + ' order. Persempit filter tanggal untuk sisanya.');
+  } catch (e) { lmAlert('Export gagal. Coba lagi.'); }
+  finally { if (btn) { btn.disabled = false; btn.textContent = '📥 Export'; } }
+}
 async function loadOrders(page=1) {
   ordersCurrentPage = page;
   const q      = document.getElementById('searchInput').value;
