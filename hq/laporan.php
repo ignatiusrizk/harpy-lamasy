@@ -739,7 +739,7 @@ require __DIR__ . '/_layout_open.php';
         <option value="<?= (int)$o['id'] ?>">📍 <?= htmlspecialchars($o['nama_outlet']) ?></option>
       <?php endforeach; ?>
     </select>
-    <button class="preset-btn" onclick="loadData()" style="background:#F0FDFB;color:#0891B2">↻ Refresh</button>
+    <button class="preset-btn" onclick="loadData()" style="background:#F0FDFB;color:#0891B2">🔍 Tampilkan</button>
     <button class="preset-btn" onclick="loadAiInsight()"
             style="background:linear-gradient(135deg,#667eea,#764ba2);color:#fff;border-color:transparent">
       ✨ AI Insight
